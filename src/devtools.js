@@ -41,7 +41,20 @@ const agent = `if (window === window.top) {
   }).observe(document, { childList: true });
 }`;
 
-async function startDevtools(context) {
+// Select the element at a point by driving chobitsu's own element picker. The
+// events go to <html>, so the site's click handlers do not fire.
+const pick = ({ x, y, id }) => {
+  const call = (n, method, params) =>
+    window.__wkFromDevtools(JSON.stringify({ id: id + n, method, params }));
+  call(0, 'Overlay.setInspectMode', { mode: 'searchForNode', highlightConfig: {} });
+  for (const type of ['mousemove', 'click']) {
+    document.documentElement.dispatchEvent(
+      new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  }
+  call(1, 'Overlay.setInspectMode', { mode: 'none' });
+};
+
+async function startDevtools(context, windows) {
   const server = http.createServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const host = `127.0.0.1:${server.address().port}`;
@@ -60,20 +73,32 @@ async function startDevtools(context) {
   });
   await context.addInitScript({ content: agent });
 
+  // Shortcut or "Inspect Element": show this tab's DevTools, then select the element.
+  await context.exposeBinding('__wkInspect', async ({ page }, point) => {
+    const tab = tabs.get(page);
+    if (!tab) return;
+    await windows.open(await tab.url);
+    if (!point) return;
+    await tab.ready;
+    await page.evaluate(pick, { ...point, id: REPLAY_ID * 2 }).catch(() => {});
+  });
+
   function attach(page) {
     const id = randomUUID();
     const query = new URLSearchParams({ url: page.url(), title: 'WebKit tab' });
     const socket = new WebSocket(`ws://${host}/target/${id}?${query}`);
     // "*.enable" calls, replayed after each navigation so open panels keep working.
     const enabled = new Map();
-    const tab = { socket };
+    // ready resolves once a DevTools window has asked for the document.
+    let ready;
+    const tab = { socket, ready: new Promise((resolve) => { ready = resolve; }) };
     tabs.set(page, tab);
 
     socket.on('message', (data) => {
       const message = data.toString();
       const { method } = JSON.parse(message);
       if (method && method.endsWith('.enable')) enabled.set(method, JSON.parse(message).params);
-      send(page, message);
+      send(page, message).then(() => method === 'DOM.getDocument' && setTimeout(ready, 500));
     });
 
     page.on('domcontentloaded', async () => {
@@ -87,12 +112,13 @@ async function startDevtools(context) {
     });
     page.on('close', () => { socket.close(); tabs.delete(page); });
 
-    return new Promise((resolve, reject) => {
+    tab.url = new Promise((resolve, reject) => {
       socket.once('error', reject);
       socket.once('open', () => resolve(
         `http://${host}/front_end/chii_app.html?ws=` +
         encodeURIComponent(`${host}/client/${randomUUID()}?target=${id}`)));
     });
+    return tab.url;
   }
 
   return { attach, listUrl: `http://${host}/`, close: () => { server.close(); server.closeAllConnections(); } };

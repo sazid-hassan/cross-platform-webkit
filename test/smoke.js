@@ -18,6 +18,7 @@ const { launch } = require('../src/browser');
   const base = `http://127.0.0.1:${site.address().port}`;
   const session = await launch({ url: `${base}/one`, headless: true });
 
+
   try {
     const wsParam = new URL(session.devtoolsUrl).searchParams.get('ws');
     const client = new WebSocket(`ws://${wsParam}`);
@@ -65,6 +66,25 @@ const { launch } = require('../src/browser');
       console.log(`ok  ${text} reaches DevTools`);
     }
     client.close();
+
+    // Nothing opens until asked; then the shortcut and the menu each open DevTools.
+    assert.strictEqual(session.windows.pages.size, 0, 'DevTools closed at start');
+    await session.page.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+KeyI' : 'F12');
+    await sleep(3000);
+    assert.strictEqual(session.windows.pages.size, 1, 'shortcut opens DevTools');
+    const inspector = await [...session.windows.pages.values()][0];
+    console.log('ok  keyboard shortcut opens DevTools');
+
+    const box = await session.page.locator('#t').boundingBox();
+    const x = Math.round(box.x + 20);
+    const y = Math.round(box.y + box.height / 2);
+    await session.page.mouse.click(x, y, { button: 'right' });
+    assert.strictEqual(await session.page.locator('webkit-qa-menu').count(), 1, 'context menu');
+    await session.page.mouse.click(x + 30, y + 90); // fourth row: Inspect Element
+    await sleep(2500);
+    assert.strictEqual(await session.page.locator('webkit-qa-menu').count(), 0, 'menu closes');
+    if (process.env.SHOT) await inspector.screenshot({ path: process.env.SHOT });
+    console.log('ok  right-click menu');
   } finally {
     await session.browser.close();
     site.close();

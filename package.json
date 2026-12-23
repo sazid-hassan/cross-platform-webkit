@@ -22,7 +22,8 @@
     "webkit-engine": "src/cli.js"
   },
   "files": [
-    "src"
+    "src",
+    "assets"
   ],
   "engines": {
     "node": ">=22"

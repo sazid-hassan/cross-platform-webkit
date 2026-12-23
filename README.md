@@ -22,9 +22,20 @@ On Linux, install the system libraries once: `npx playwright install-deps webkit
 Note the `--` before the arguments. Run `npm link` once to get a global
 `webkit-engine your-store.com` command.
 
-Two windows open: the WebKit browser, and DevTools attached to it (Elements,
-Console, Sources, Network, Application). For another tab, open the "All tabs"
-link printed in the terminal.
+Only the browser opens. To open DevTools (Elements, Console, Sources, Network,
+Application):
+
+| | macOS | Windows / Linux |
+|---|---|---|
+| Shortcut | `Cmd+Option+I` | `F12` or `Ctrl+Shift+I` |
+| Inspect an element | right-click > Inspect Element | right-click > Inspect Element |
+
+The shortcut works while the page has focus, not the address bar. Shift+right-click
+shows WebKit's own menu. `--devtools` opens DevTools at startup and `--no-devtools`
+turns it off.
+
+On macOS the app runs as "WebKit QA" with its own Dock icon (a private copy of
+WebKit is made in `.webkit/`). Windows and Linux show the stock WebKit icon.
 
 ## What it can and cannot tell you
 

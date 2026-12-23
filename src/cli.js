@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 const { parseArgs } = require('util');
 const { devices } = require('playwright');
-const { launch, openDevtools } = require('./browser');
+const { launch } = require('./browser');
 
 const HELP = `Usage: webkit-engine [url] [options]
 
   -d, --device <name>   Emulate a device, e.g. "iPhone 15", "iPad Mini"
       --iphone          Shortcut for --device "iPhone 15"
       --list-devices    Show device names
-      --no-devtools     Do not start DevTools
+      --devtools        Open DevTools at startup
+      --no-devtools     Turn DevTools off completely
       --no-apple-pay    Do not fake Apple Pay availability
-  -h, --help            Show this help`;
+  -h, --help            Show this help
+
+Open DevTools: right-click > Inspect Element, or ${process.platform === 'darwin' ? 'Cmd+Option+I' : 'F12 / Ctrl+Shift+I'}`;
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -20,7 +23,7 @@ async function main() {
       device: { type: 'string', short: 'd' },
       iphone: { type: 'boolean' },
       'list-devices': { type: 'boolean' },
-      devtools: { type: 'boolean', default: true },
+      devtools: { type: 'boolean' },
       'apple-pay': { type: 'boolean', default: true },
       help: { type: 'boolean', short: 'h' },
     },
@@ -36,20 +39,19 @@ async function main() {
   const session = await launch({
     url,
     device: values.device || (values.iphone ? 'iPhone 15' : undefined),
-    devtools: values.devtools,
+    devtools: values.devtools !== false,
     applePay: values['apple-pay'],
   });
 
-  let devtoolsBrowser;
   if (session.devtoolsUrl) {
-    console.log(`DevTools:  ${session.devtoolsUrl}\nAll tabs:  ${session.listUrl}`);
-    devtoolsBrowser = await openDevtools(session.devtoolsUrl);
-    if (!devtoolsBrowser) console.log('No Chrome or Edge found: open the DevTools link in a Chromium browser.');
+    console.log(`DevTools: right-click > Inspect Element, or ${
+      process.platform === 'darwin' ? 'Cmd+Option+I' : 'F12 / Ctrl+Shift+I'}`);
+    if (values.devtools) await session.windows.open(session.devtoolsUrl);
   }
   if (values['apple-pay']) console.log('Apple Pay is stubbed (visual only). Disable with --no-apple-pay.');
 
   const quit = async () => {
-    await Promise.allSettled([session.browser.close(), devtoolsBrowser?.close()]);
+    await Promise.allSettled([session.browser.close(), session.windows?.close()]);
     process.exit(0);
   };
   session.browser.on('disconnected', quit);
