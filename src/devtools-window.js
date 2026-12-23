@@ -14,9 +14,13 @@ function devtoolsWindows({ headless = false } = {}) {
     return null;
   }
 
+  const closed = new Set();
+  const isOpen = (url) => pages.has(url) && !closed.has(url);
+
   async function open(url) {
     let window = pages.get(url);
-    if (window && !(await window).isClosed()) return (await window).bringToFront();
+    if (isOpen(url)) return (await window).bringToFront();
+    closed.delete(url);
 
     starting ||= start();
     const browser = await starting;
@@ -25,6 +29,7 @@ function devtoolsWindows({ headless = false } = {}) {
       return console.log(`No Chrome or Edge found. Open this in a Chromium browser:\n${url}`);
     }
     window = browser.newPage({ viewport: null }).then(async (page) => {
+      page.on('close', () => closed.add(url));
       await page.goto(url);
       return page;
     });
@@ -33,7 +38,7 @@ function devtoolsWindows({ headless = false } = {}) {
   }
 
   const close = async () => { const browser = await starting; await browser?.close(); };
-  return { open, close, pages };
+  return { open, isOpen, close, pages };
 }
 
 module.exports = { devtoolsWindows };

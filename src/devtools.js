@@ -10,6 +10,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const WebSocket = require('ws');
 const chii = require('chii/server');
+const { knownNodes } = require('./known-nodes');
 require('chii/server/lib/util').log = () => {}; // keep the terminal quiet
 
 const REPLAY_ID = 1e9; // ids at or above this are ours; their replies are dropped
@@ -41,17 +42,25 @@ const agent = `if (window === window.top) {
   }).observe(document, { childList: true });
 }`;
 
-// Select the element at a point by driving chobitsu's own element picker. The
-// events go to <html>, so the site's click handlers do not fire.
-const pick = ({ x, y, id }) => {
-  const call = (n, method, params) =>
-    window.__wkFromDevtools(JSON.stringify({ id: id + n, method, params }));
-  call(0, 'Overlay.setInspectMode', { mode: 'searchForNode', highlightConfig: {} });
-  for (const type of ['mousemove', 'click']) {
-    document.documentElement.dispatchEvent(
-      new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+// Select the element at a point: send DevTools the levels of the tree it is
+// missing (resending one it already has leaves its view stale), then select it.
+const reveal = ({ x, y, known }) => {
+  const target = document.elementFromPoint(x, y);
+  if (!target) return;
+  const dom = window.chobitsu.domain('DOM');
+  const id = (node) => dom.getDOMNodeId({ node }).nodeId;
+  const path = [target];
+  while (path[0].parentElement) path.unshift(path[0].parentElement);
+  const has = new Set(known);
+  const missing = path.findIndex((node) => !has.has(id(node)));
+  if (missing > 0) {
+    for (const parent of path.slice(missing - 1, -1)) dom.requestChildNodes({ nodeId: id(parent) });
   }
-  call(1, 'Overlay.setInspectMode', { mode: 'none' });
+  // Sent from here so they cannot overtake the tree messages above. The same
+  // pair DevTools' own element picker produces: hover, then click.
+  const emit = (method, params) => window.__wkToDevtools(JSON.stringify({ method, params }));
+  emit('Overlay.nodeHighlightRequested', { nodeId: id(target) });
+  emit('Overlay.inspectNodeRequested', { backendNodeId: id(target) });
 };
 
 async function startDevtools(context, windows) {
@@ -68,7 +77,9 @@ async function startDevtools(context, windows) {
   await context.exposeBinding('__wkToDevtools', ({ page, frame }, message) => {
     const tab = tabs.get(page);
     if (!tab || frame !== page.mainFrame()) return;
-    if (JSON.parse(message).id >= REPLAY_ID) return;
+    const parsed = JSON.parse(message);
+    if (parsed.id >= REPLAY_ID) return;
+    tab.nodes.read(parsed);
     if (tab.socket.readyState === WebSocket.OPEN) tab.socket.send(message);
   });
   await context.addInitScript({ content: agent });
@@ -77,10 +88,12 @@ async function startDevtools(context, windows) {
   await context.exposeBinding('__wkInspect', async ({ page }, point) => {
     const tab = tabs.get(page);
     if (!tab) return;
-    await windows.open(await tab.url);
+    const url = await tab.url;
+    if (!windows.isOpen(url)) tab.expectDevtools(); // a new window has to connect first
+    await windows.open(url);
     if (!point) return;
     await tab.ready;
-    await page.evaluate(pick, { ...point, id: REPLAY_ID * 2 }).catch(() => {});
+    await page.evaluate(reveal, { ...point, known: [...tab.nodes.ids] }).catch(() => {}); // page is navigating or closed
   });
 
   function attach(page) {
@@ -89,16 +102,18 @@ async function startDevtools(context, windows) {
     const socket = new WebSocket(`ws://${host}/target/${id}?${query}`);
     // "*.enable" calls, replayed after each navigation so open panels keep working.
     const enabled = new Map();
-    // ready resolves once a DevTools window has asked for the document.
-    let ready;
-    const tab = { socket, ready: new Promise((resolve) => { ready = resolve; }) };
+    // ready resolves once the DevTools window has asked for the document.
+    let resolveReady;
+    const tab = { socket, nodes: knownNodes() };
+    tab.expectDevtools = () => { tab.ready = new Promise((resolve) => { resolveReady = resolve; }); };
+    tab.expectDevtools();
     tabs.set(page, tab);
 
     socket.on('message', (data) => {
       const message = data.toString();
       const { method } = JSON.parse(message);
       if (method && method.endsWith('.enable')) enabled.set(method, JSON.parse(message).params);
-      send(page, message).then(() => method === 'DOM.getDocument' && setTimeout(ready, 500));
+      send(page, message).then(() => method === 'DOM.getDocument' && setTimeout(resolveReady, 500));
     });
 
     page.on('domcontentloaded', async () => {

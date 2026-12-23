@@ -85,6 +85,25 @@ const { launch } = require('../src/browser');
     assert.strictEqual(await session.page.locator('webkit-qa-menu').count(), 0, 'menu closes');
     if (process.env.SHOT) await inspector.screenshot({ path: process.env.SHOT });
     console.log('ok  right-click menu');
+
+    // The selection must keep following: script-added elements and a reopened window.
+    const inspect = async (selector) => {
+      const b = await session.page.locator(selector).boundingBox();
+      const [left, top] = [Math.round(b.x + 5), Math.round(b.y + b.height / 2)];
+      await session.page.mouse.click(left, top, { button: 'right' });
+      await session.page.mouse.click(left + 30, top + 90);
+      await sleep(2500);
+      const [devtools] = [...session.windows.pages.values()];
+      return (await devtools).locator('li.selected').first().textContent();
+    };
+    await session.page.evaluate(() => document.body.insertAdjacentHTML('beforeend',
+      '<div><div><div><span id="late">added-later</span></div></div></div>'));
+    await sleep(500);
+    assert.ok((await inspect('#late')).includes('added-later'), 'script-added element');
+    assert.ok((await inspect('#t')).includes('h1'), 'back to an earlier element');
+    await (await [...session.windows.pages.values()][0]).close();
+    assert.ok((await inspect('#late')).includes('added-later'), 'reopened DevTools');
+    console.log('ok  selection follows added elements and a reopened window');
   } finally {
     await session.browser.close();
     site.close();
