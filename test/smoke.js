@@ -1,0 +1,72 @@
+// Headless end-to-end check: a strict-CSP page, DevTools protocol, navigation, Apple Pay stub.
+const assert = require('assert');
+const http = require('http');
+const WebSocket = require('ws');
+const { launch } = require('../src/browser');
+
+(async () => {
+  const site = http.createServer((req, res) => {
+    res.setHeader('content-security-policy', "default-src 'self'");
+    if (req.url === '/boom.js') {
+      res.setHeader('content-type', 'text/javascript');
+      return res.end("setTimeout(() => { throw new Error('uncaught-boom'); }); Promise.reject(new Error('rejected-boom'));");
+    }
+    res.setHeader('content-type', 'text/html');
+    res.end(`<title>${req.url}</title><h1 id="t">page ${req.url}</h1><apple-pay-button></apple-pay-button>`);
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${site.address().port}`;
+  const session = await launch({ url: `${base}/one`, headless: true });
+
+  try {
+    const wsParam = new URL(session.devtoolsUrl).searchParams.get('ws');
+    const client = new WebSocket(`ws://${wsParam}`);
+    await new Promise((resolve, reject) => client.once('open', resolve).once('error', reject));
+
+    const events = [];
+    const waiting = new Map();
+    client.on('message', (data) => {
+      const m = JSON.parse(data);
+      if (m.id) waiting.get(m.id)?.(m); else events.push(m);
+    });
+    let id = 0;
+    const call = (method, params = {}) => new Promise((resolve, reject) => {
+      const n = ++id;
+      const timer = setTimeout(() => reject(new Error(`timeout: ${method}`)), 5000);
+      waiting.set(n, (m) => { clearTimeout(timer); resolve(m.result); });
+      client.send(JSON.stringify({ id: n, method, params }));
+    });
+    const evaluate = async (expression) => (await call('Runtime.evaluate', { expression })).result.value;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const logged = (text) => events.some((e) =>
+      e.method === 'Runtime.consoleAPICalled' && JSON.stringify(e.params).includes(text));
+
+    await call('Runtime.enable');
+    assert.strictEqual(await evaluate('document.querySelector("#t").textContent'), 'page /one');
+    const { root } = await call('DOM.getDocument');
+    const body = root.children.find((n) => n.nodeName === 'HTML').children.find((n) => n.nodeName === 'BODY');
+    await call('DOM.requestChildNodes', { nodeId: body.nodeId, depth: -1 });
+    assert.ok(JSON.stringify(events).includes('apple-pay-button'), 'Elements tree');
+    assert.strictEqual(await evaluate('ApplePaySession.canMakePayments()'), true);
+    console.log('ok  evaluate, DOM tree, Apple Pay stub under strict CSP');
+
+    await session.page.goto(`${base}/two`);
+    await sleep(500);
+    await session.page.evaluate(() => console.log('after-navigation'));
+    await sleep(500);
+    assert.strictEqual(await evaluate('document.title'), '/two');
+    assert.ok(logged('after-navigation'), 'console after navigation');
+    console.log('ok  console and evaluate survive navigation');
+
+    await session.page.addScriptTag({ url: '/boom.js' }); // a site script, not injected code
+    await sleep(500);
+    for (const text of ['uncaught-boom', 'rejected-boom']) {
+      assert.ok(JSON.stringify(events).includes(`Error: ${text}`), text);
+      console.log(`ok  ${text} reaches DevTools`);
+    }
+    client.close();
+  } finally {
+    await session.browser.close();
+    site.close();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

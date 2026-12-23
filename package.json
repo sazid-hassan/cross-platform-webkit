@@ -1,0 +1,31 @@
+{
+  "name": "webkit-engine",
+  "version": "1.0.0",
+  "description": "Portable WebKit browser with Chrome DevTools, for Safari QA",
+  "main": "src/browser.js",
+  "scripts": {
+    "postinstall": "playwright install webkit",
+    "start": "node src/cli.js",
+    "test": "node test/smoke.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "chii": "1.15.5",
+    "chobitsu": "1.8.6",
+    "playwright": "1.66.1",
+    "ws": "^8.23.4"
+  },
+  "bin": {
+    "webkit-engine": "src/cli.js"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "private": true
+}
