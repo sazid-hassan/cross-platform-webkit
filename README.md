@@ -96,6 +96,47 @@ turns it off.
 On macOS the app runs as "WebKit QA" with its own Dock icon (a private copy of
 WebKit is made in `.webkit/`). Windows and Linux show the stock WebKit icon.
 
+## Updates
+
+`npm start` checks the git remote and, if there is a newer version, pulls it,
+installs any changed packages and restarts. It only fast-forwards, so it never
+overwrites your work: with local changes it says so and starts the current
+version. Offline it starts as usual. Git must be installed.
+
+A ZIP download works too: on first start it links itself to the repository in
+`package.json`, provided its files match a published version.
+
+Turn it off with `--no-update` or `WEBKIT_ENGINE_NO_UPDATE=1`. The MCP server
+does not update itself.
+
+Whatever is pushed to the tracked branch runs on every teammate's machine at the
+next start, so limit who can push to it.
+
+## For AI assistants (MCP)
+
+An MCP server lets an assistant check its own Safari fixes. Register it with
+Claude Code, using the full path to this folder:
+
+    claude mcp add webkit -- node /path/to/webkit-engine/src/mcp.js
+
+Other MCP clients: run `node /path/to/webkit-engine/src/mcp.js` over stdio. Use
+`node` directly, not `npm run`, which prints extra text into the protocol.
+
+| Tool | Does |
+|---|---|
+| `open` | load a page, optionally as a device such as `iPhone 15` |
+| `screenshot` | visible area, full page (cut off at 7800px) or one element |
+| `click`, `type` | interact with the page |
+| `console` | messages and uncaught errors |
+| `network` | failed requests, or all of them |
+| `inspect` | HTML, size and computed styles of an element |
+
+Add `--headed` to watch it work, or `--no-apple-pay`.
+
+Each run is a new, logged-out browser, separate from your own cookies and history.
+Pages can contain text meant to mislead an assistant, so do not have it log in to
+a store admin here, and review actions such as placing orders.
+
 ## What it can and cannot tell you
 
 It is good for catching WebKit CSS and JavaScript differences. It is **not**

@@ -6,20 +6,24 @@
   "scripts": {
     "postinstall": "playwright install webkit",
     "start": "node src/cli.js",
-    "test": "node test/smoke.js && node test/browser-tools.js && node test/shopify.js && node test/tabs.js"
+    "test": "node test/smoke.js && node test/browser-tools.js && node test/shopify.js && node test/tabs.js && node test/mcp.js && node test/update.js",
+    "mcp": "node src/mcp.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "chii": "1.15.5",
     "chobitsu": "1.8.6",
     "playwright": "1.66.1",
-    "ws": "^8.23.4"
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
   },
   "bin": {
-    "webkit-engine": "src/cli.js"
+    "webkit-engine": "src/cli.js",
+    "webkit-engine-mcp": "src/mcp.js"
   },
   "files": [
     "src",
@@ -28,5 +32,9 @@
   "engines": {
     "node": ">=22"
   },
-  "private": true
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sazid-hassan/cross-platform-webkit.git"
+  }
 }

@@ -1,5 +1,16 @@
 #!/usr/bin/env node
 const { parseArgs } = require('util');
+const { spawnSync } = require('child_process');
+const { update } = require('./update');
+
+// Update before loading anything else, then restart so the new code is what runs.
+const skip = process.argv.includes('--no-update') || process.env.WEBKIT_ENGINE_NO_UPDATE;
+if (!skip && update()) {
+  const { status } = spawnSync(process.execPath, [__filename, ...process.argv.slice(2)],
+    { stdio: 'inherit', env: { ...process.env, WEBKIT_ENGINE_NO_UPDATE: '1' } });
+  process.exit(status ?? 1);
+}
+
 const { devices } = require('playwright');
 const { launch } = require('./browser');
 
@@ -12,6 +23,7 @@ const HELP = `Usage: webkit-engine [url] [options]
       --no-devtools     Turn DevTools off completely
       --no-apple-pay    Do not fake Apple Pay availability
       --no-toolbar      Hide the floating toolbar
+      --no-update       Do not check git for a newer version
   -h, --help            Show this help
 
 Open DevTools: right-click > Inspect Element, or ${process.platform === 'darwin' ? 'Cmd+Option+I' : 'F12 / Ctrl+Shift+I'}`;
@@ -27,6 +39,7 @@ async function main() {
       devtools: { type: 'boolean' },
       'apple-pay': { type: 'boolean', default: true },
       toolbar: { type: 'boolean', default: true },
+      update: { type: 'boolean', default: true },
       help: { type: 'boolean', short: 'h' },
     },
   });
