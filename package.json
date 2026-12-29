@@ -6,7 +6,7 @@
   "scripts": {
     "postinstall": "playwright install webkit",
     "start": "node src/cli.js",
-    "test": "node test/smoke.js"
+    "test": "node test/smoke.js && node test/browser-tools.js && node test/shopify.js && node test/tabs.js"
   },
   "keywords": [],
   "author": "",

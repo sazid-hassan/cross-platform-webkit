@@ -11,6 +11,7 @@ const HELP = `Usage: webkit-engine [url] [options]
       --devtools        Open DevTools at startup
       --no-devtools     Turn DevTools off completely
       --no-apple-pay    Do not fake Apple Pay availability
+      --no-toolbar      Hide the floating toolbar
   -h, --help            Show this help
 
 Open DevTools: right-click > Inspect Element, or ${process.platform === 'darwin' ? 'Cmd+Option+I' : 'F12 / Ctrl+Shift+I'}`;
@@ -25,6 +26,7 @@ async function main() {
       'list-devices': { type: 'boolean' },
       devtools: { type: 'boolean' },
       'apple-pay': { type: 'boolean', default: true },
+      toolbar: { type: 'boolean', default: true },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -41,6 +43,7 @@ async function main() {
     device: values.device || (values.iphone ? 'iPhone 15' : undefined),
     devtools: values.devtools !== false,
     applePay: values['apple-pay'],
+    toolbar: values.toolbar,
   });
 
   if (session.devtoolsUrl) {

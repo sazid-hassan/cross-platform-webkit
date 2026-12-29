@@ -4,6 +4,8 @@ const http = require('http');
 const WebSocket = require('ws');
 const { launch } = require('../src/browser');
 
+const INSPECT_ROW = 172; // "Inspect Element", the last row of the right-click menu
+
 (async () => {
   const site = http.createServer((req, res) => {
     res.setHeader('content-security-policy', "default-src 'self'");
@@ -16,7 +18,8 @@ const { launch } = require('../src/browser');
   });
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${site.address().port}`;
-  const session = await launch({ url: `${base}/one`, headless: true });
+  const session = await launch({ url: `${base}/one`, headless: true,
+    historyFile: require('path').join(require('os').tmpdir(), `wk-smoke-${process.pid}.json`) });
 
 
   try {
@@ -80,7 +83,7 @@ const { launch } = require('../src/browser');
     const y = Math.round(box.y + box.height / 2);
     await session.page.mouse.click(x, y, { button: 'right' });
     assert.strictEqual(await session.page.locator('webkit-qa-menu').count(), 1, 'context menu');
-    await session.page.mouse.click(x + 30, y + 90); // fourth row: Inspect Element
+    await session.page.mouse.click(x + 30, y + INSPECT_ROW);
     await sleep(2500);
     assert.strictEqual(await session.page.locator('webkit-qa-menu').count(), 0, 'menu closes');
     if (process.env.SHOT) await inspector.screenshot({ path: process.env.SHOT });
@@ -91,7 +94,7 @@ const { launch } = require('../src/browser');
       const b = await session.page.locator(selector).boundingBox();
       const [left, top] = [Math.round(b.x + 5), Math.round(b.y + b.height / 2)];
       await session.page.mouse.click(left, top, { button: 'right' });
-      await session.page.mouse.click(left + 30, top + 90);
+      await session.page.mouse.click(left + 30, top + INSPECT_ROW);
       await sleep(2500);
       const [devtools] = [...session.windows.pages.values()];
       return (await devtools).locator('li.selected').first().textContent();
@@ -107,5 +110,6 @@ const { launch } = require('../src/browser');
   } finally {
     await session.browser.close();
     site.close();
+    require('fs').rmSync(require('path').join(require('os').tmpdir(), `wk-smoke-${process.pid}.json`), { force: true });
   }
 })().catch((e) => { console.error(e); process.exit(1); });

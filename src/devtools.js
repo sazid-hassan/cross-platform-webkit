@@ -11,6 +11,7 @@ const { randomUUID } = require('crypto');
 const WebSocket = require('ws');
 const chii = require('chii/server');
 const { knownNodes } = require('./known-nodes');
+const { networkPanel } = require('./network');
 require('chii/server/lib/util').log = () => {}; // keep the terminal quiet
 
 const REPLAY_ID = 1e9; // ids at or above this are ours; their replies are dropped
@@ -79,6 +80,7 @@ async function startDevtools(context, windows) {
     if (!tab || frame !== page.mainFrame()) return;
     const parsed = JSON.parse(message);
     if (parsed.id >= REPLAY_ID) return;
+    if (parsed.method?.startsWith('Network.')) return; // network.js reports these
     tab.nodes.read(parsed);
     if (tab.socket.readyState === WebSocket.OPEN) tab.socket.send(message);
   });
@@ -108,11 +110,15 @@ async function startDevtools(context, windows) {
     tab.expectDevtools = () => { tab.ready = new Promise((resolve) => { resolveReady = resolve; }); };
     tab.expectDevtools();
     tabs.set(page, tab);
+    const network = networkPanel(page,
+      (message) => socket.readyState === WebSocket.OPEN && socket.send(message));
 
     socket.on('message', (data) => {
       const message = data.toString();
-      const { method } = JSON.parse(message);
-      if (method && method.endsWith('.enable')) enabled.set(method, JSON.parse(message).params);
+      const parsed = JSON.parse(message);
+      if (network.handle(parsed)) return;
+      const { method, params } = parsed;
+      if (method && method.endsWith('.enable')) enabled.set(method, params);
       send(page, message).then(() => method === 'DOM.getDocument' && setTimeout(resolveReady, 500));
     });
 

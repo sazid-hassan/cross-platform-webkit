@@ -51,6 +51,8 @@ function brandedExecutable() {
       build(source, target);
       fs.writeFileSync(done, '');
     }
+    // Group this app's windows into native tabs.
+    run('defaults', 'write', 'local.webkit-engine.qa', 'AppleWindowTabbingMode', '-string', 'always');
     return path.join(target, 'pw_run.sh');
   } catch (error) {
     console.warn(`Could not apply the app icon: ${error.message.split('\n')[0]}`);
