@@ -9,7 +9,12 @@ const http = require('http');
 const path = require('path');
 const { randomUUID } = require('crypto');
 const WebSocket = require('ws');
+// Loading chii turns TLS certificate checks off for this whole process (its
+// unused proxy route does that), so put the setting back.
+const tls = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
 const chii = require('chii/server');
+if (tls === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+else process.env.NODE_TLS_REJECT_UNAUTHORIZED = tls;
 const { knownNodes } = require('./known-nodes');
 const { networkPanel } = require('./network');
 require('chii/server/lib/util').log = () => {}; // keep the terminal quiet

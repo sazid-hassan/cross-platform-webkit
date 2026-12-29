@@ -13,7 +13,10 @@
   function control(label, run) {
     const element = document.createElement('button');
     element.textContent = label;
-    css(element, { font: 'inherit', padding: '3px 10px', cursor: 'pointer' });
+    css(element, {
+      font: 'inherit', padding: '4px 11px', cursor: 'pointer', color: '#eef0ff', borderRadius: '7px',
+      background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.14)',
+    });
     element.onclick = run;
     return element;
   }
@@ -225,7 +228,10 @@
       + 'The store only shows unpublished themes if you use its preview link or are logged in.'));
     const input = document.createElement('input');
     input.placeholder = 'Theme ID';
-    css(input, { font: 'inherit', width: '120px', padding: '3px 6px' });
+    css(input, {
+      font: 'inherit', width: '120px', padding: '4px 8px', color: '#eef0ff', borderRadius: '7px',
+      background: '#12131f', border: '1px solid rgba(255,255,255,.2)',
+    });
     const go = () => {
       const id = input.value.trim();
       if (!/^\d+$/.test(id)) return input.focus();

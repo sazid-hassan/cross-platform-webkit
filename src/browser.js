@@ -9,7 +9,7 @@ const { startHistory } = require('./history');
 const { installTabs } = require('./tabs');
 
 async function launch({ url, device, applePay = true, devtools = true, headless = false, devtoolsHeadless = headless, screenshots,
-  toolbar = true, historyFile }) {
+  toolbar = true, historyFile, statusTargets }) {
   if (device && !devices[device]) throw new Error(`Unknown device "${device}". Run with --list-devices.`);
   const profile = device
     ? devices[device]
@@ -25,7 +25,8 @@ async function launch({ url, device, applePay = true, devtools = true, headless 
   if (applePay) await context.addInitScript({ path: path.join(__dirname, 'inject-apple-pay.js') });
   const windows = devtools ? devtoolsWindows({ headless: devtoolsHeadless }) : null;
   const tools = devtools ? await startDevtools(context, windows) : null;
-  const history = await startHistory(context, historyFile);
+  const history = await startHistory(context, historyFile,
+    { version: browser.version(), device, targets: statusTargets });
   await installActions(context, { folder: screenshots, historyUrl: history.url });
   const tabs = await installTabs(context, { newTabUrl: history.newTabUrl });
   const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8').trim();
@@ -42,7 +43,7 @@ async function launch({ url, device, applePay = true, devtools = true, headless 
     tools?.close();
     windows?.close().catch(() => {});
   });
-  await page.goto(url || 'about:blank').catch((e) => console.error(`Could not load ${url}: ${e.message.split('\n')[0]}`));
+  await page.goto(url || history.newTabUrl).catch((e) => console.error(`Could not load ${url}: ${e.message.split('\n')[0]}`));
 
   return { browser, context, page, devtoolsUrl, windows, historyUrl: history.url, listUrl: tools && tools.listUrl };
 }

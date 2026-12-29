@@ -47,21 +47,27 @@
   // Styles are set through the CSSOM so a strict CSP cannot strip them.
   const css = (element, styles) => Object.assign(element.style, styles);
   let menu;
+  const TEXT = '#eef0ff';
+  const panel = {
+    background: 'rgba(24,26,42,.92)', color: TEXT, border: '1px solid rgba(255,255,255,.12)', borderRadius: '10px',
+    boxShadow: '0 12px 34px rgba(0,0,0,.35)', font: '13px -apple-system, "Segoe UI", sans-serif',
+    backdropFilter: 'blur(16px)', webkitBackdropFilter: 'blur(16px)', userSelect: 'none', webkitUserSelect: 'none',
+  };
   const close = () => { if (menu) menu.remove(); menu = null; };
 
   function item(label, action) {
     const row = document.createElement('div');
     row.textContent = label;
     css(row, { padding: '4px 14px', borderRadius: '4px', cursor: 'default', whiteSpace: 'nowrap' });
-    row.onmouseenter = () => css(row, { background: '#2f6fed', color: '#fff' });
-    row.onmouseleave = () => css(row, { background: 'transparent', color: '#111' });
+    row.onmouseenter = () => css(row, { background: 'linear-gradient(135deg,#5b5bf0,#14b8a6)', color: '#fff' });
+    row.onmouseleave = () => css(row, { background: 'transparent', color: TEXT });
     row.onclick = () => { close(); action(); };
     return row;
   }
 
   function separator() {
     const line = document.createElement('div');
-    css(line, { height: '1px', margin: '4px 8px', background: '#d4d4d4' });
+    css(line, { height: '1px', margin: '4px 8px', background: 'rgba(255,255,255,.14)' });
     return line;
   }
 
@@ -75,11 +81,7 @@
     menu = document.createElement('webkit-qa-menu');
     css(menu, { all: 'initial', position: 'fixed', zIndex: '2147483647', left: '0', top: '0' });
     const box = document.createElement('div');
-    css(box, {
-      position: 'fixed', padding: '5px', background: '#f6f6f6', color: '#111',
-      border: '1px solid #c8c8c8', borderRadius: '8px', boxShadow: '0 6px 24px rgba(0,0,0,.25)',
-      font: '13px -apple-system, "Segoe UI", sans-serif', userSelect: 'none', webkitUserSelect: 'none',
-    });
+    css(box, { ...panel, position: 'fixed', padding: '5px' });
     const link = e.composedPath().find((n) => n.tagName === 'A' && /^https?:/.test(n.href));
     if (link) box.append(item('Open Link in New Tab', () => tab('new', link.href)), separator());
     box.append(
@@ -112,11 +114,6 @@
     Shopify: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
     Tabs: 'M4 8h12v12H4zM8 8V4h12v12h-4',
   };
-  const panel = {
-    background: '#f6f6f6', color: '#111', border: '1px solid #c8c8c8', borderRadius: '8px',
-    boxShadow: '0 4px 16px rgba(0,0,0,.25)', font: '13px -apple-system, "Segoe UI", sans-serif',
-    userSelect: 'none', webkitUserSelect: 'none',
-  };
 
   function button(name, run) {
     const element = document.createElement('div');
@@ -132,7 +129,7 @@
     line.setAttribute('d', ICONS[name]);
     svg.append(line);
     element.append(svg);
-    element.onmouseenter = () => css(element, { background: '#e2e2e2' });
+    element.onmouseenter = () => css(element, { background: 'rgba(255,255,255,.14)' });
     element.onmouseleave = () => css(element, { background: 'transparent' });
     if (run) element.onclick = run;
     return element;

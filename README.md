@@ -96,6 +96,14 @@ turns it off.
 On macOS the app runs as "WebKit QA" with its own Dock icon (a private copy of
 WebKit is made in `.webkit/`). Windows and Linux show the stock WebKit icon.
 
+## Start page
+
+Shown at startup when no address is given, and in every new tab: the Safari
+version the engine matches, a green or red online dot, a radar that pings one of a
+few public servers each second (green dot for a reply, red for a failure), whether `shopify theme dev` is running on port 9292, and recent
+pages. The connection check contacts Google, Cloudflare, Apple, Microsoft and
+Shopify, only while the page is open.
+
 ## Updates
 
 `npm start` checks the git remote and, if there is a newer version, pulls it,

@@ -1,17 +1,17 @@
-// Browsing history, kept across runs, and the page that lists it. The page is
+// Browsing history, kept across runs, and the browser's own pages. They are
 // served on localhost under a random path, so tested sites cannot read it.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
 const { randomUUID } = require('crypto');
+const { status, namesOf, DEV_PORT } = require('./home');
+const { renderHome, renderHistory, renderError } = require('./pages');
 
 const LIMIT = 500;
 const DEFAULT_FILE = path.join(os.homedir(), '.webkit-engine', 'history.json');
 
-const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-async function startHistory(context, file = DEFAULT_FILE) {
+async function startHistory(context, file = DEFAULT_FILE, { version, device, targets } = {}) {
   let entries = [];
   try { entries = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
 
@@ -25,24 +25,23 @@ async function startHistory(context, file = DEFAULT_FILE) {
   };
 
   const address = `/history/${randomUUID()}`;
-  const render = (newTab) => `<!doctype html><meta charset="utf-8"><title>${newTab ? 'New Tab' : 'History'}</title>
-<style>body{font:14px -apple-system,"Segoe UI",sans-serif;max-width:760px;margin:40px auto;padding:0 20px}
-li{padding:7px 0;border-bottom:1px solid #eee;list-style:none;overflow-wrap:anywhere}ul{padding:0}
-small{color:#777;display:block}input{width:100%;padding:8px;box-sizing:border-box}</style>
-<h1>${newTab ? 'New tab' : 'History'}</h1>
-${newTab ? `<form onsubmit="event.preventDefault(); const u = this.url.value.trim();
-  if (u) location.href = /^[a-z]+:\\/\\//i.test(u) ? u : (/^(localhost|127\\.)/.test(u) ? 'http://' : 'https://') + u">
-<p><input name="url" autofocus placeholder="Enter an address"></p></form>` : ''}
-<form method="post" action="${address}"><button>Clear history</button></form>
-<p><input placeholder="Search" oninput="for (const li of document.querySelectorAll('li'))
-  li.hidden = !li.textContent.toLowerCase().includes(this.value.toLowerCase())"></p>
-<ul>${entries.map((e) => `<li><a href="${escape(e.url)}">${escape(e.title || e.url)}</a>
-<small>${escape(new Date(e.time).toLocaleString())} · ${escape(e.url)}</small></li>`).join('')}</ul>
-${entries.length ? '' : '<p>No history yet.</p>'}`;
-
   const server = http.createServer((req, res) => {
-    const newTab = req.url === `${address}?new`;
-    if (req.url !== address && !newTab) { res.statusCode = 404; return res.end(); }
+    const failed = new URL(req.url, 'http://localhost');
+    if (failed.pathname === `${address}/failed`) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer' });
+      return res.end(renderError(failed.searchParams.get('url') || '', failed.searchParams.get('reason') || ''));
+    }
+    if (failed.pathname === `${address}/status`) {
+      return status(Number(failed.searchParams.get('turn')) >>> 0, targets).then((result) => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(result));
+      });
+    }
+    if (req.url === `${address}?new`) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer' });
+      return res.end(renderHome({ address, version, device, entries, devPort: DEV_PORT, servers: namesOf(targets) }));
+    }
+    if (req.url !== address) { res.statusCode = 404; return res.end(); }
     if (req.method === 'POST') {
       entries = [];
       save();
@@ -50,12 +49,23 @@ ${entries.length ? '' : '<p>No history yet.</p>'}`;
       return res.end();
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer' });
-    res.end(render(newTab));
+    res.end(renderHistory({ address, entries }));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
 
+  // Say why a page did not load, instead of staying silently on the previous one.
+  function reportFailure(page, request) {
+    const reason = request.failure()?.errorText || 'The page could not be loaded.';
+    const url = request.url();
+    if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+    if (/cancel|abort|interrupted/i.test(reason) || !/^https?:/.test(url) || url.startsWith(origin)) return;
+    const query = new URLSearchParams({ url, reason });
+    setTimeout(() => page.goto(`${origin}${address}/failed?${query}`).catch(() => {}), 100);
+  }
+
   function watch(page) {
+    page.on('requestfailed', (request) => reportFailure(page, request));
     let current;
     page.on('framenavigated', (frame) => {
       const url = frame.url();
